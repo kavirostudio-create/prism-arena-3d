@@ -1,0 +1,132 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prism Arena 3D — race the beam</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#070812;color:#eef;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#app{position:fixed;inset:0}canvas{display:block}
+.hud{position:fixed;left:12px;right:12px;top:12px;display:flex;gap:10px;justify-content:space-between;pointer-events:none;z-index:5}
+.card{background:rgba(10,10,28,.72);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:10px 14px;backdrop-filter:blur(8px);min-width:150px}
+.card b{font-size:22px}.small{opacity:.75;font-size:12px}.gold{color:#ffd166}.cyan{color:#6ee7ff}
+#center{text-align:center}.btn{pointer-events:auto;background:linear-gradient(135deg,#7c3aed,#06b6d4);color:white;border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.45;cursor:default}select{pointer-events:auto;border-radius:8px;padding:6px}
+#msg{position:fixed;left:50%;top:18%;transform:translateX(-50%);font-size:clamp(24px,5vw,54px);font-weight:900;text-shadow:0 4px 30px #000;z-index:6;pointer-events:none;text-align:center}
+#help{position:fixed;left:12px;bottom:12px;z-index:5;max-width:430px}
+#attr{position:fixed;right:12px;bottom:12px;z-index:5;font-size:11px;opacity:.75;text-align:right}
+@media(max-width:700px){.card{min-width:105px;padding:8px}.card b{font-size:17px}#help{display:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body><div id="app"></div>
+<div class="hud">
+ <div class="card"><div class="small">YOU · rounds <span id="rwP">0</span></div><b id="scoreP">0</b> <span class="small" id="streakP"></span></div>
+ <div class="card" id="center"><div class="small" id="round">Prism Arena 3D</div><b id="timer">90</b><div><button class="btn" id="start">▶ Start match</button>
+ <select id="diff"><option value="rookie">Rookie</option><option value="pro" selected>Pro</option><option value="champion">Champion</option></select>
+ <button class="btn" id="power" disabled>⚡ Power Play</button></div></div>
+ <div class="card"><div class="small">AI RIVAL · rounds <span id="rwA">0</span></div><b id="scoreA">0</b> <span class="small" id="streakA"></span></div>
+</div>
+<div id="msg">Click prisms to bend the beam.<br><span style="font-size:.45em">Mix R+G+B filters to light the crystal in its exact color — faster than the AI.</span></div>
+<div class="card" id="help"><b>How to play</b><div class="small">Your island is on the left, the AI races on the right. Click a prism pedestal to rotate it 90°. The beam picks up color passing through gems. Solve = 100 pts + combo. Power Play doubles points for 15s, once per round. Best of 3 rounds, 90s each. Drag to orbit, scroll to zoom.</div></div>
+<div id="attr">3D assets generated with Meshy AI (CC BY 4.0) · Kaviro Studio</div>
+<script src="arena.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+/* arena.js lexical globals: PUZZLES parsePuzzle trace isSolved createAi createMatch */
+const COLORS={0:0xffffff,1:0xff3355,2:0x22ff88,3:0xffdd22,4:0x3388ff,5:0xff33dd,6:0x22eeff,7:0xffffff};
+const scene=new THREE.Scene(); scene.fog=new THREE.FogExp2(0x070812,.012);
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.1,200); camera.position.set(0,17,24);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); document.getElementById('app').append(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement); controls.enableDamping=true; controls.maxPolarAngle=1.35; controls.target.set(0,1,0);
+scene.add(new THREE.HemisphereLight(0x8899ff,0x111122,1.6));
+const sun=new THREE.DirectionalLight(0xffffff,2.4); sun.position.set(8,18,10); scene.add(sun);
+const glow=new THREE.PointLight(0x7c3aed,80,60); glow.position.set(0,8,0); scene.add(glow);
+// stars
+{const g=new THREE.BufferGeometry(),p=[];for(let i=0;i<900;i++){const r=70+Math.random()*40,t=Math.random()*6.28,y=Math.random()*45-8;p.push(Math.cos(t)*r,y,Math.sin(t)*r)}g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xaaccff,size:.18})))}
+const loader=new GLTFLoader(), models={};
+const load=n=>new Promise((res,rej)=>loader.load(`assets/${n}.glb`,g=>{models[n]=g.scene;res()},undefined,rej));
+await Promise.all(['crystal','prism','island','gem'].map(load)).catch(e=>{document.getElementById('msg').textContent='Asset load failed — check connection';throw e});
+const mat=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.35,metalness:.25,...o});
+function cloneModel(name,material,scale=1){const o=models[name].clone(true);o.traverse(m=>{if(m.isMesh){m.material=material;m.castShadow=true}});o.scale.setScalar(scale);return o}
+// boards
+const CELL=1.15, boards={};
+function makeBoard(side,originX,scale){
+ const group=new THREE.Group(); group.position.x=originX; scene.add(group);
+ const island=cloneModel('island',mat(0x4a4468,{roughness:.9,metalness:.05}),9); island.position.y=-4.6; island.scale.y=5; group.add(island);
+ const dyn=new THREE.Group(); group.add(dyn);
+ return boards[side]={group,dyn,scale,mirrorMeshes:[],beamGroup:new THREE.Group(),crystal:null,state:null};
+}
+makeBoard('player',-8.2,1); makeBoard('ai',8.2,.82);
+function pos(board,x,y){const s=board.state;return new THREE.Vector3((x-(s.w-1)/2)*CELL*board.scale,0,(y-(s.h-1)/2)*CELL*board.scale)}
+function buildBoard(side,state){
+ const b=boards[side]; b.state=state; b.dyn.clear(); b.mirrorMeshes=[]; b.beamGroup=new THREE.Group(); b.dyn.add(b.beamGroup);
+ // slab
+ const slab=new THREE.Mesh(new THREE.BoxGeometry(state.w*CELL*b.scale+.7,.35,state.h*CELL*b.scale+.7),mat(0x1b1b38,{roughness:.6}));
+ slab.position.y=-.35; b.dyn.add(slab);
+ for(let y=0;y<state.h;y++)for(let x=0;x<state.w;x++){const c=state.cells[y][x],p=pos(b,x,y); if(c.type==='empty')continue;
+  if(c.type==='source'){const m=new THREE.Mesh(new THREE.SphereGeometry(.34*b.scale,24,18),mat(0xffffff,{emissive:0xffffff,emissiveIntensity:2}));m.position.copy(p).y=.55*b.scale;b.dyn.add(m)}
+  if(c.type==='wall'){const m=new THREE.Mesh(new THREE.BoxGeometry(.9*b.scale,1.1*b.scale,.9*b.scale),mat(0x333355,{roughness:.95}));m.position.copy(p).y=.55*b.scale;b.dyn.add(m)}
+  if(c.type==='filter'){const m=cloneModel('gem',mat(COLORS[c.color],{emissive:COLORS[c.color],emissiveIntensity:.9,transparent:true,opacity:.92}),1.05*b.scale);m.position.copy(p);m.userData.spin=true;b.dyn.add(m)}
+  if(c.type==='target'){const m=cloneModel('crystal',mat(COLORS[c.color],{emissive:COLORS[c.color],emissiveIntensity:.55,transparent:true,opacity:.95}),1.5*b.scale);m.position.copy(p);m.userData.spin=true;b.crystal=m;b.dyn.add(m);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(.62*b.scale,.045,10,40),mat(COLORS[c.color],{emissive:COLORS[c.color],emissiveIntensity:1.4}));ring.rotation.x=Math.PI/2;ring.position.copy(p).y=.08;b.dyn.add(ring)}
+  if(c.type==='mirror'){const m=cloneModel('prism',mat(0xc9b8ff,{emissive:0x4422aa,emissiveIntensity:.35,metalness:.55,roughness:.2}),1.25*b.scale);
+    m.position.copy(p); m.userData={mirrorId:c.id,side,targetRot:c.ori?Math.PI/4:-Math.PI/4}; m.rotation.y=m.userData.targetRot;
+    m.traverse(o=>o.userData.mirrorRef=m); b.mirrorMeshes[c.id]=m; b.dyn.add(m)}
+ }
+ drawBeam(side);
+}
+function beamCylinder(a,b,color){
+ const dir=new THREE.Vector3().subVectors(b,a),len=dir.length();
+ const geo=new THREE.CylinderGeometry(.055,.055,len,10,1,true);
+ const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,opacity:.95,blending:THREE.AdditiveBlending,depthWrite:false}));
+ m.position.copy(a).addScaledVector(dir,.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()); return m;
+}
+function drawBeam(side){
+ const b=boards[side]; if(!b.state)return; b.beamGroup.clear();
+ const {segments,lit}=trace(b.state);
+ for(const s of segments){const a=pos(b,s.x1,s.y1);a.y=.62*b.scale;const c=pos(b,s.x2,s.y2);c.y=.62*b.scale;
+   b.beamGroup.add(beamCylinder(a,c,COLORS[s.color]||0xffffff));
+   const halo=beamCylinder(a,c,COLORS[s.color]||0xffffff);halo.scale.x=halo.scale.z=2.6;halo.material.opacity=.16;b.beamGroup.add(halo)}
+ if(b.crystal)b.crystal.traverse(m=>{if(m.isMesh)m.material.emissiveIntensity=lit.size?2.6:.55});
+}
+// audio
+let AC;function chord(color){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const base=220,notes=[1,5/4,3/2,2];[1,2,4].forEach((bit,i)=>{if(color&bit){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=base*notes[i];o.type='sine';g.gain.setValueAtTime(.12,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+.7);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+.75)}})}catch(e){}}
+// game
+let match=null,ai=null,aiTimer=0,playing=false;
+const $=id=>document.getElementById(id);
+function refreshBoards(){buildBoard('player',match.boards.player);buildBoard('ai',match.boards.ai);$('round').textContent=`Round ${match.round} · ${match.boards.player.name}`}
+function hud(){if(!match)return;$('scoreP').textContent=match.sides.player.score;$('scoreA').textContent=match.sides.ai.score;
+ $('rwP').textContent=match.roundWins.player;$('rwA').textContent=match.roundWins.ai;
+ $('streakP').textContent=match.sides.player.streak>1?`🔥x${match.sides.player.streak}`:'';$('streakA').textContent=match.sides.ai.streak>1?`🔥x${match.sides.ai.streak}`:'';
+ $('power').disabled=!playing||match.sides.player.powerPlayUsed}
+function announce(t,ms=1600){$('msg').innerHTML=t;clearTimeout(announce.t);announce.t=setTimeout(()=>$('msg').innerHTML='',ms)}
+function onSolve(ev){chord(7);announce(ev.side==='player'?`💎 +${ev.points}${ev.powerPlay?' ⚡':''}`:`AI +${ev.points}`,1100);refreshBoards();hud()}
+$('start').onclick=()=>{match=createMatch({seed:Date.now()%100000});ai=createAi($('diff').value);match.startRound(performance.now());playing=true;aiTimer=performance.now()+ai.diff.tickMs;$('start').textContent='↻ Restart';announce('Race! 🏁',900);refreshBoards();hud()};
+$('power').onclick=()=>{if(match&&match.activatePowerPlay('player',performance.now())){announce('⚡ POWER PLAY — 2× points!',1200);hud()}};
+// picking
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();let downAt=0;
+renderer.domElement.addEventListener('pointerdown',()=>downAt=performance.now());
+renderer.domElement.addEventListener('pointerup',e=>{if(!playing||performance.now()-downAt>250)return;
+ mouse.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(mouse,camera);
+ const hit=ray.intersectObjects(boards.player.mirrorMeshes.filter(Boolean),true)[0];if(!hit)return;
+ const ref=hit.object.userData.mirrorRef,id=ref.userData.mirrorId;
+ const events=match.flip('player',id,performance.now());
+ for(const ev of events){if(ev.type==='flip'){const m=boards.player.mirrorMeshes[id];if(m)m.userData.targetRot+=Math.PI/2;drawBeam('player');chord(trace(match.boards.player).segments.at(-1)?.color||0)}else onSolve(ev)}
+ hud()});
+// demo board before start
+match=createMatch({seed:7});match.startRound(performance.now()+1e9);refreshBoards();match=null;
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);const t=clock.getElapsedTime(),now=performance.now();
+ for(const side of['player','ai']){const b=boards[side];b.group.position.y=Math.sin(t*.8+(side==='ai'?2:0))*.18;
+  b.dyn.traverse(o=>{if(o.userData.spin)o.rotation.y+=.012;if(o.userData.mirrorId!==undefined)o.rotation.y+=(o.userData.targetRot-o.rotation.y)*.18})}
+ if(playing&&match){
+  $('timer').textContent=Math.max(0,Math.ceil((match.roundEndsAt-now)/1000));
+  if(now>=aiTimer&&match.phase==='round'){aiTimer=now+ai.diff.tickMs;const before=match.boards.ai;const id=ai.move(match.boards.ai);
+    if(id!==null){const m=boards.ai.mirrorMeshes[id];if(m)m.userData.targetRot+=Math.PI/2;drawBeam('ai');
+      if(isSolved(match.boards.ai))onSolve(match.registerSolve('ai',now))}}
+  const end=match.tick(now);
+  if(end){hud();if(match.phase==='matchEnd'){playing=false;announce(match.winner==='player'?'🏆 YOU WIN THE MATCH!':'🤖 AI wins the match',5000)}
+    else{announce(end.winner==='player'?'Round to you! 🎉':end.winner==='ai'?'Round to AI':'Round drawn',2200);
+      setTimeout(()=>{if(match&&match.phase==='roundEnd'){match.startRound(performance.now());aiTimer=performance.now()+ai.diff.tickMs;refreshBoards();hud()}},2300)}}}
+ controls.update();renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
