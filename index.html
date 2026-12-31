@@ -9,6 +9,8 @@
 #center{text-align:center}.btn{pointer-events:auto;background:linear-gradient(135deg,#5b6ee1,#3a8ea5);color:white;border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer}
 .btn:disabled{opacity:.45;cursor:default}select{pointer-events:auto;border-radius:8px;padding:6px}
 #msg{position:fixed;left:50%;top:18%;transform:translateX(-50%);font-size:clamp(24px,5vw,54px);font-weight:900;text-shadow:0 4px 30px #000;z-index:6;pointer-events:none;text-align:center}
+#helpBtn{position:fixed;right:12px;top:12px;z-index:8;width:38px;height:38px;border-radius:50%;border:1px solid rgba(200,212,232,.35);background:rgba(13,18,30,.72);color:#e8ecf4;font-weight:900;cursor:pointer}
+@media(max-height:540px){#help{display:none}#msg{top:auto;bottom:84px;font-size:18px;line-height:1.25;padding:8px 14px;border-radius:999px;background:rgba(10,15,30,.62);width:max-content;max-width:calc(100% - 24px)}}
 #help{position:fixed;left:12px;bottom:12px;z-index:5;max-width:430px}
 #attr{position:fixed;right:12px;bottom:12px;z-index:5;font-size:11px;opacity:.75;text-align:right}
 @media(max-width:700px){.card{min-width:105px;padding:8px}.card b{font-size:17px}#help{display:none}}
@@ -30,6 +32,7 @@
  <button class="btn" id="power" disabled>⚡ Power Play</button></div></div>
  <div class="card"><div class="small">AI RIVAL · rounds <span id="rwA">0</span></div><b id="scoreA">0</b> <span class="small" id="streakA"></span></div>
 </div>
+<button id="helpBtn" aria-label="How to play" aria-expanded="false">?</button>
 <div id="msg">Click prisms to bend the beam.<br><span style="font-size:.45em">Mix R+G+B filters to light the crystal in its exact color — faster than the AI.</span></div>
 <div class="card" id="help"><b>How to play</b><div class="small">Your island is on the left, the AI races on the right. Click a prism pedestal to rotate it 90°. The beam picks up color passing through gems. Solve = 100 pts + combo. Power Play doubles points for 15s, once per round. Best of 3 rounds, 90s each. Drag to orbit, scroll to zoom.</div></div>
 <div id="attr">3D assets generated with Meshy AI (CC BY 4.0) · Kaviro Studio</div>
@@ -74,9 +77,9 @@ function layoutBoards(){
  layoutMode=mode;
  if(portrait){
   // Player board is the main foreground field; the rival is a smaller background field.
-  boards.player.group.position.set(0,0,5.4); boards.player.group.scale.setScalar(.60);
-  boards.ai.group.position.set(0,0,-7.2); boards.ai.group.scale.setScalar(.36);
-  camera.fov=62; camera.position.set(0,25,27); controls.target.set(0,0,-.4);
+  boards.player.group.position.set(0,0,5.6); boards.player.group.scale.setScalar(.72);
+  boards.ai.group.position.set(0,0,-7.6); boards.ai.group.scale.setScalar(.30);
+  camera.fov=58; camera.position.set(0,23,25); controls.target.set(0,0,-.4);
  }else{
   boards.player.group.position.set(-8.2,0,0); boards.player.group.scale.setScalar(1);
   boards.ai.group.position.set(8.2,0,0); boards.ai.group.scale.setScalar(1);
