@@ -12,6 +12,14 @@
 #help{position:fixed;left:12px;bottom:12px;z-index:5;max-width:430px}
 #attr{position:fixed;right:12px;bottom:12px;z-index:5;font-size:11px;opacity:.75;text-align:right}
 @media(max-width:700px){.card{min-width:105px;padding:8px}.card b{font-size:17px}#help{display:none}}
+@media(max-width:700px) and (orientation:portrait){
+ .hud{left:8px;right:8px;top:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .hud .card{min-width:0;padding:7px 10px}.hud .card b{font-size:18px}
+ #center{position:fixed;left:8px;right:8px;bottom:8px;z-index:7;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:8px}
+ #center .btn{padding:9px 12px}#center select{max-width:104px}
+ #msg{top:82px;width:calc(100% - 24px);font-size:20px;line-height:1.25;padding:10px 12px;border-radius:14px;background:rgba(10,15,30,.58)}
+ #attr{display:none}
+}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body><div id="app"></div>
@@ -58,6 +66,25 @@ function makeBoard(side,originX,scale){
  return boards[side]={group,dyn,scale,mirrorMeshes:[],beamGroup:new THREE.Group(),crystal:null,state:null};
 }
 makeBoard('player',-8.2,1); makeBoard('ai',8.2,.82);
+let layoutMode='';
+function layoutBoards(){
+ const portrait=innerWidth<=700&&innerHeight>innerWidth;
+ const mode=portrait?'portrait':'landscape';
+ if(mode===layoutMode)return;
+ layoutMode=mode;
+ if(portrait){
+  // Player board is the main foreground field; the rival is a smaller background field.
+  boards.player.group.position.set(0,0,5.4); boards.player.group.scale.setScalar(.60);
+  boards.ai.group.position.set(0,0,-7.2); boards.ai.group.scale.setScalar(.36);
+  camera.fov=62; camera.position.set(0,25,27); controls.target.set(0,0,-.4);
+ }else{
+  boards.player.group.position.set(-8.2,0,0); boards.player.group.scale.setScalar(1);
+  boards.ai.group.position.set(8.2,0,0); boards.ai.group.scale.setScalar(1);
+  camera.fov=50; camera.position.set(0,17,24); controls.target.set(0,1,0);
+ }
+ camera.updateProjectionMatrix(); controls.update();
+}
+layoutBoards();
 function pos(board,x,y){const s=board.state;return new THREE.Vector3((x-(s.w-1)/2)*CELL*board.scale,0,(y-(s.h-1)/2)*CELL*board.scale)}
 function buildBoard(side,state){
  const b=boards[side]; b.state=state; b.dyn.clear(); b.mirrorMeshes=[]; b.beamGroup=new THREE.Group(); b.dyn.add(b.beamGroup);
@@ -131,5 +158,5 @@ function animate(){requestAnimationFrame(animate);const t=clock.getElapsedTime()
       setTimeout(()=>{if(match&&match.phase==='roundEnd'){match.startRound(performance.now());aiTimer=performance.now()+ai.diff.tickMs;refreshBoards();hud()}},2300)}}}
  controls.update();renderer.render(scene,camera)}
 animate();
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;layoutBoards();camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script></body></html>
