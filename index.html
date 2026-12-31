@@ -22,6 +22,30 @@
  #msg{top:82px;width:calc(100% - 24px);font-size:20px;line-height:1.25;padding:10px 12px;border-radius:14px;background:rgba(10,15,30,.58)}
  #attr{display:none}
 }
+#msg:empty{display:none}
+#help:not([open]){display:none}
+#help[open]{display:block;position:fixed;inset:0;margin:auto;padding:20px;max-height:calc(100% - 32px);width:min(420px,calc(100% - 32px));overflow:auto;color:#f6f7fb;background:#141e34;border:1px solid #75849f;border-radius:18px;font:15px/1.45 system-ui,sans-serif}
+#help h2{margin:0;font-size:21px}
+#help::backdrop{background:rgba(4,8,18,.78)}
+#closeHelp,#helpBtn{min-width:44px;min-height:44px}
+#helpBtn:focus-visible,#closeHelp:focus-visible{outline:2px solid #ffdc72;outline-offset:2px}
+.hud>.card:last-child{padding-right:50px}
+@media (max-width:700px) and (orientation:portrait){
+  #helpBtn{top:12px;right:12px}
+  .hud>.card:last-child .small:first-child{font-size:0}
+  .hud>.card:last-child .small:first-child::before{content:'AI · rounds ';font-size:12px}
+  #rwA{font-size:12px}
+  #msg{top:82px;bottom:auto;font-size:17px}
+  #msg span{font-size:13px!important}
+}
+@media (orientation:landscape) and (max-height:540px){
+  #msg{bottom:max(32px,env(safe-area-inset-bottom));font-size:16px;line-height:1.2;padding:7px 12px}
+  #msg span{font-size:12px!important}
+  #msg br{display:block}
+  #helpBtn{right:12px;top:auto;bottom:10px}
+  .hud>.card:last-child{padding-right:8px}
+  #attr{right:auto;left:8px;bottom:8px;font-size:10px}
+}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body><div id="app"></div>
@@ -32,9 +56,36 @@
  <button class="btn" id="power" disabled>⚡ Power Play</button></div></div>
  <div class="card"><div class="small">AI RIVAL · rounds <span id="rwA">0</span></div><b id="scoreA">0</b> <span class="small" id="streakA"></span></div>
 </div>
-<button id="helpBtn" aria-label="How to play" aria-expanded="false">?</button>
-<div id="msg">Click prisms to bend the beam.<br><span style="font-size:.45em">Mix R+G+B filters to light the crystal in its exact color — faster than the AI.</span></div>
-<div class="card" id="help"><b>How to play</b><div class="small">Your island is on the left, the AI races on the right. Click a prism pedestal to rotate it 90°. The beam picks up color passing through gems. Solve = 100 pts + combo. Power Play doubles points for 15s, once per round. Best of 3 rounds, 90s each. Drag to orbit, scroll to zoom.</div></div>
+<button id="helpBtn" aria-label="How to play" aria-expanded="false" aria-haspopup="dialog" aria-controls="help">?</button>
+<div id="msg" role="status">Tap a prism to bend the beam.<br><span style="font-size:.45em">Mix R+G+B filters to light the crystal in its exact color — faster than the AI.</span></div>
+<dialog id="help" aria-labelledby="helpTitle">
+ <h2 id="helpTitle">How to play</h2>
+ <p><strong id="mySide">Your board is on the left.</strong> Tap a prism to turn it 90°. Pass the beam through red, green and blue gems to match the crystal’s colour before the AI does.</p>
+ <p>Each solve earns 100 points plus a combo bonus. Use Power Play once per round for double points for 15 seconds. Win two 90-second rounds to win the match.</p>
+ <p>Drag to orbit. Pinch or scroll to zoom. The timer keeps running while you read.</p>
+ <form method="dialog"><button class="btn" id="closeHelp" autofocus>Close</button></form>
+</dialog>
+<script>
+(() => {
+  const button = document.getElementById('helpBtn');
+  const help = document.getElementById('help');
+  const portrait = matchMedia('(max-width:700px) and (orientation:portrait)');
+  function describeBoard() {
+    document.getElementById('mySide').textContent =
+      portrait.matches ? 'Your board is below the AI board.' : 'Your board is on the left.';
+  }
+  portrait.addEventListener('change', describeBoard);
+  button.addEventListener('click', () => {
+    describeBoard();
+    help.showModal();
+    button.setAttribute('aria-expanded', 'true');
+  });
+  help.addEventListener('close', () => {
+    button.setAttribute('aria-expanded', 'false');
+    button.focus({preventScroll:true});
+  });
+})();
+</script>
 <div id="attr">3D assets generated with Meshy AI (CC BY 4.0) · Kaviro Studio</div>
 <script src="arena.js"></script>
 <script type="module">
